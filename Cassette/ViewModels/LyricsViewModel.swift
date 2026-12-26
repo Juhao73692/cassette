@@ -234,6 +234,7 @@ final class LyricsViewModel {
 
     /// True while playback is playing. Exposed so the lyrics view can reconcile tracking on play/pause.
     var isPlaying: Bool { playerState.playbackState == .playing }
+    var pausedPosition: TimeInterval? { playerState.playbackState == .paused ? playerState.position : nil }
 
     private var hasSyncedLyrics: Bool {
         if case .loaded(let structured) = state { return structured.synced }
@@ -246,6 +247,7 @@ final class LyricsViewModel {
         if !visible {
             resumeTask?.cancel()
             resumeTask = nil
+            isUserScrolling = false
         }
         reconcileTracking()
     }
@@ -255,11 +257,13 @@ final class LyricsViewModel {
     /// at init; it is torn down the instant any condition goes false (hide, pause, unsynced) so a paused or
     /// hidden player does no per-tick work. Idempotent — safe to call on any condition change.
     func reconcileTracking() {
-        if isShown && isPlaying && hasSyncedLyrics {
-            startTimer()
-        } else {
+        guard isShown && hasSyncedLyrics else {
             stopTimer()
+            return
         }
+        // A newly selected edition must align even when the playback clock is paused.
+        update(elapsedMs: Int(playerState.position * 1000))
+        if isPlaying { startTimer() } else { stopTimer() }
     }
 
     private func startTimer() {

@@ -52,6 +52,9 @@ struct LyricsView: View {
             viewModel.setVisible(true)
         }
         .onChange(of: viewModel.isPlaying) { _, _ in viewModel.reconcileTracking() }
+        .onChange(of: viewModel.pausedPosition) { _, position in
+            if let position { viewModel.update(elapsedMs: Int(position * 1000)) }
+        }
     }
 
     // MARK: - Loaded
@@ -77,7 +80,7 @@ struct LyricsView: View {
                 .padding(.vertical, 200)
             }
             .scrollIndicators(.hidden)
-            .onChange(of: viewModel.currentLineIndex) { _, newIndex in
+            .onChange(of: viewModel.currentLineIndex, initial: true) { _, newIndex in
                 guard viewModel.autoScrollEnabled,
                       !viewModel.isUserScrolling,
                       let newIndex else { return }
@@ -143,6 +146,7 @@ struct LyricsView: View {
                     .foregroundStyle(.white.opacity(0.8))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(viewModel.autoScrollEnabled ? Text("Disable auto-scroll") : Text("Enable auto-scroll"))
         }
         .padding(.horizontal, 32)
         .padding(.vertical, 12)
@@ -161,6 +165,7 @@ struct LyricsView: View {
                             Image(systemName: "checkmark")
                         }
                     }
+                    .contentShape(Rectangle())
                 }
                 Section("Original files") {
                     ForEach(Array(viewModel.rawFiles.enumerated()), id: \.element.id) { index, file in

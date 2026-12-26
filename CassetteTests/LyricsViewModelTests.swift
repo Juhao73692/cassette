@@ -74,7 +74,7 @@ private func makeViewModel(
     serverService.client = client
     let service = LyricsService(serverService: serverService, modelContainer: container)
     let playerService = MockPlayerService()
-    let playerState = PlayerState()
+    let playerState = playerService.state
 
     let vm = LyricsViewModel(
         songId: songId,
@@ -444,6 +444,26 @@ struct RawLyricsViewModelTests {
         #expect(vm.state == .loaded(syncedList().structuredLyrics[0]))
         #expect(await transport.calls == ["ping", "getOpenSubsonicExtensions", "getRawLyricsList",
                                           "getRawLyricsFile", "getRawLyricsFile"])
+    }
+
+    @Test func pausedSelectionUsesTheCurrentPlaybackPositionWithoutATimer() async throws {
+        let transport = RawLyricsTransport(.enabled)
+        let config = ServerConfiguration(serverURL: URL(string: "https://example.test")!, username: "test", password: "test")
+        let client = SwiftSonicClient(configuration: config, transport: transport)
+        let (vm, player) = try makeViewModel(lyrics: syncedList(), client: client)
+        player.state.playbackState = .paused
+        player.state.position = 1.5
+        vm.setVisible(true)
+        await vm.load(tryRaw: true)
+        #expect(vm.currentLineIndex == 0)
+        let second = try #require(vm.rawFiles.last)
+        await vm.selectFile(second)
+        #expect(vm.currentLineIndex == nil)
+        player.state.position = 2.5
+        await vm.selectFile(second)
+        #expect(vm.currentLineIndex == 0)
+        await vm.selectFile(nil)
+        #expect(vm.currentLineIndex == 2)
     }
 
     @Test func hiddenSongsDoNotExposeCachedLyrics() async throws {
