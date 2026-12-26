@@ -987,10 +987,10 @@
 		};
 		DBA4A77B2F9BE3C8008BC5A9 /* XCRemoteSwiftPackageReference "swiftsonic" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/MathieuDubart/swiftsonic";
+			repositoryURL = "https://github.com/Juhao73692/SwiftSonic";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.8.1;
+				kind = revision;
+				revision = 5b30a4f2da92f1fc7d680fe8c025250be548a9eb;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

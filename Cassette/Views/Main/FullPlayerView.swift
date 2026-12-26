@@ -45,6 +45,7 @@ struct FullPlayerView: View {
     @State private var vm = FullPlayerViewModel()
     @State private var showLyrics = false
     @State private var surface: PlayerSurface = .player
+    @AppStorage(RawLyricsSettingsSection.key) private var tryRawLyrics = false
     @State private var lyricsViewModel: LyricsViewModel?
     @Namespace private var morphNS
 
@@ -83,7 +84,7 @@ struct FullPlayerView: View {
                 .task(id: PlayerThemeKey(coverId: themeCoverId, override: colorExtractor.colorOverride(for: themeCoverId ?? ""))) {
                     await vm.updateColors(for: themeCoverId, colorExtractor: colorExtractor, container: container)
                 }
-                .task(id: playerState.currentTrack?.id) {
+                .task(id: LyricsLoadKey(song: playerState.currentTrack?.id, server: container?.serverState.activeServer?.id, raw: tryRawLyrics)) {
                     guard let track = playerState.currentTrack,
                           let serverId = container?.serverState.activeServer?.id,
                           let lyricsService = container?.lyricsService,
@@ -99,7 +100,7 @@ struct FullPlayerView: View {
                         playerState: playerState
                     )
                     lyricsViewModel = newVM
-                    await newVM.load()
+                    await newVM.load(tryRaw: tryRawLyrics)
                 }
         }
     }

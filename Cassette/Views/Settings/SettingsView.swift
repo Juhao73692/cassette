@@ -39,6 +39,7 @@ struct SettingsView: View {
             CacheSectionView()
             ReplayGainSettingsSection()
             CrossfadeSettingsSection()
+            RawLyricsSettingsSection()
             serverSection()
             integrationsSection()
             aboutSection()

@@ -1,6 +1,96 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Lyrics unavailable" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歌词不可用"
+          }
+        }
+      }
+    },
+    "Lyrics access denied" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有权限访问歌词"
+          }
+        }
+      }
+    },
+    "Could not read this lyrics file. Choose another file." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取这份歌词，请选择其他文件。"
+          }
+        }
+      }
+    },
+    "Encoding hint: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编码提示：%@"
+          }
+        }
+      }
+    },
+    "Original files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始歌词文件"
+          }
+        }
+      }
+    },
+    "Server lyrics" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器解析的歌词"
+          }
+        }
+      }
+    },
+    "Choose lyrics" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择歌词"
+          }
+        }
+      }
+    },
+    "Use local LRC parsing when available. Choose a file in the player’s lyrics view." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先在本地解析 LRC，可在播放页的歌词界面选择文件。"
+          }
+        }
+      }
+    },
+    "Try requesting original lyrics files" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尝试请求原始歌词文件"
+          }
+        }
+      }
+    },
     "" : {
       "localizations" : {
         "de" : {

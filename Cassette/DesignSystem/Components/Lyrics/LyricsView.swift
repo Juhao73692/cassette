@@ -9,6 +9,7 @@ import SwiftSonic
 /// Full-player lyrics panel. Displays all five ViewModel states with tiered blur on lines.
 struct LyricsView: View {
     @Bindable var viewModel: LyricsViewModel
+    @State private var choosingFile = false
 
     var body: some View {
         Group {
@@ -30,13 +31,26 @@ struct LyricsView: View {
                 errorState(message)
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if case .loaded = viewModel.state {
+                header
+            } else if !viewModel.rawFiles.isEmpty {
+                header
+            }
+        }
+        .sheet(isPresented: $choosingFile) {
+            filePicker
+        }
         .onAppear { viewModel.setVisible(true) }
         .onDisappear { viewModel.setVisible(false) }
         // A track change hands this view a brand-new view model, which starts out believing it is
         // not on screen — and `onAppear` does not fire again, because the view itself never left.
         // Without this, the line tracking stopped at the end of the first song and only came back
         // by hiding and showing the panel.
-        .onChange(of: viewModel.songId) { _, _ in viewModel.setVisible(true) }
+        .onChange(of: ObjectIdentifier(viewModel)) { _, _ in
+            choosingFile = false
+            viewModel.setVisible(true)
+        }
         .onChange(of: viewModel.isPlaying) { _, _ in viewModel.reconcileTracking() }
     }
 
@@ -82,9 +96,6 @@ struct LyricsView: View {
                     break
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                header
-            }
         }
     }
 
@@ -93,6 +104,16 @@ struct LyricsView: View {
     @ViewBuilder
     private var header: some View {
         HStack(spacing: 16) {
+            if !viewModel.rawFiles.isEmpty {
+                Button {
+                    choosingFile = true
+                } label: {
+                    Label("Choose lyrics", systemImage: "doc.text.magnifyingglass")
+                        .font(.cassetteCellTitle)
+                }
+                .buttonStyle(.plain)
+                .disabled(viewModel.state == .loading)
+            }
             if viewModel.availableLanguages.count > 1 {
                 Menu {
                     ForEach(viewModel.availableLanguages, id: \.self) { lang in
@@ -125,6 +146,65 @@ struct LyricsView: View {
         }
         .padding(.horizontal, 32)
         .padding(.vertical, 12)
+    }
+
+    private var filePicker: some View {
+        NavigationStack {
+            List {
+                Button {
+                    choose(nil)
+                } label: {
+                    HStack {
+                        Label("Server lyrics", systemImage: "music.note.list")
+                        Spacer()
+                        if viewModel.selectedFile == nil, case .loaded = viewModel.state {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+                Section("Original files") {
+                    ForEach(Array(viewModel.rawFiles.enumerated()), id: \.element.id) { index, file in
+                        Button {
+                            choose(file)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: CassetteSpacing.xs) {
+                                    Text(verbatim: file.label ?? "LRC #\(index + 1)")
+                                        .font(.cassetteCellTitle)
+                                    let hint = file.charset.map { String(localized: "Encoding hint: \($0)") }
+                                    Text(verbatim: ["#\(index + 1)", "LRC", hint, file.primaryLang,
+                                                    "\(file.size) B"].compactMap { $0 }.joined(separator: " · "))
+                                        .font(.cassetteCaption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if viewModel.selectedFile?.id == file.id {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .navigationTitle("Choose lyrics")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { choosingFile = false }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: CassetteLayout.lyricsPickerWidth, minHeight: CassetteLayout.lyricsPickerHeight)
+        #else
+        .presentationDetents([.medium, .large])
+        #endif
+    }
+
+    private func choose(_ file: RawLyricsFile?) {
+        choosingFile = false
+        Task { [viewModel] in await viewModel.selectFile(file) }
     }
 
     // MARK: - Empty states

@@ -6,6 +6,17 @@
 import SwiftUI
 import SwiftSonic
 
+struct LyricsLoadKey: Equatable {
+    let song: String?
+    let server: UUID?
+    let raw: Bool
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.song.map { Data($0.utf8) } == rhs.song.map { Data($0.utf8) } &&
+        lhs.server == rhs.server && lhs.raw == rhs.raw
+    }
+}
+
 @Observable
 @MainActor
 final class LyricsViewModel {
@@ -24,6 +35,9 @@ final class LyricsViewModel {
     var autoScrollEnabled: Bool = true
     private(set) var isUserScrolling: Bool = false
 
+    private var rawSource: RawLyricsSource?
+    var rawFiles: [RawLyricsFile] { rawSource?.files ?? [] }
+    private(set) var selectedFile: RawLyricsFile?
     private var lyricsList: LyricsList?
     private var trackingTimer: Timer?
     /// The pending auto-scroll resume. Exposed so a caller can await the reset rather than
@@ -61,8 +75,87 @@ final class LyricsViewModel {
 
     // MARK: - Load
 
-    func load() async {
+    func load(tryRaw: Bool = false) async {
         state = .loading
+        rawSource = nil
+        selectedFile = nil
+        lyricsList = nil
+        availableLanguages = []
+        currentLineIndex = nil
+        reconcileTracking()
+        if tryRaw {
+            do {
+                let source = try await lyricsService.rawSource(forSongId: songId)
+                try Task.checkCancellation()
+                rawSource = source
+                for file in source.files {
+                    try Task.checkCancellation()
+                    do {
+                        try await showRaw(file, from: source)
+                        return
+                    } catch LyricsError.notFound {
+                        // An undecodable LRC does not preclude another edition. API errors still propagate.
+                        continue
+                    }
+                }
+            } catch let error as SwiftSonicError where error.isAuthenticationFailure {
+                stopRawLookup(String(localized: "Lyrics access denied"))
+                return
+            } catch SwiftSonicError.api(let failure) where failure.code == .notFound {
+                stopRawLookup(String(localized: "Lyrics unavailable"))
+                return
+            } catch {
+                // Unsupported, offline or unreadable: keep the existing structured cache path.
+                guard !Task.isCancelled else { return }
+            }
+        }
+        await loadStructured()
+    }
+
+    func selectFile(_ file: RawLyricsFile?) async {
+        guard let rawSource, state != .loading else { return }
+        state = .loading
+        reconcileTracking()
+        selectedFile = nil
+        if let file {
+            do {
+                try await showRaw(file, from: rawSource)
+            } catch let error as SwiftSonicError where error.isAuthenticationFailure {
+                stopRawLookup(String(localized: "Lyrics access denied"))
+            } catch SwiftSonicError.api(let failure) where failure.code == .notFound {
+                stopRawLookup(String(localized: "Lyrics unavailable"))
+            } catch {
+                state = .error(String(localized: "Could not read this lyrics file. Choose another file."))
+            }
+        } else {
+            await loadStructured()
+        }
+    }
+
+    private func showRaw(_ file: RawLyricsFile, from source: RawLyricsSource) async throws {
+        let parsed = try await source.lyrics(for: file)
+        try Task.checkCancellation()
+        selectedFile = file
+        lyricsList = nil
+        availableLanguages = []
+        currentLineIndex = nil
+        state = .loaded(parsed)
+        reconcileTracking()
+    }
+
+    // Error 70 can hide revoked access. Never fall back to cached lyrics on either refusal.
+    private func stopRawLookup(_ message: String) {
+        rawSource = nil
+        selectedFile = nil
+        lyricsList = nil
+        availableLanguages = []
+        currentLineIndex = nil
+        state = .error(message)
+        reconcileTracking()
+    }
+
+    private func loadStructured() async {
+        selectedFile = nil
         do {
             let list = try await lyricsService.fetchLyrics(forSongId: songId, serverId: serverId)
             lyricsList = list

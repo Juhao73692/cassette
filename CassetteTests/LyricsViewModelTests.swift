@@ -55,6 +55,7 @@ private func makeViewModel(
     songId: String = "song-1",
     serverId: UUID = UUID(),
     lyrics: LyricsList? = nil,
+    client: SwiftSonicClient? = nil,
     resumeDelay: Duration = .milliseconds(1)
 ) throws -> (LyricsViewModel, MockPlayerService) {
     let container = try ModelContainer(
@@ -70,6 +71,7 @@ private func makeViewModel(
     }
 
     let serverService = MockLyricsServerService()
+    serverService.client = client
     let service = LyricsService(serverService: serverService, modelContainer: container)
     let playerService = MockPlayerService()
     let playerState = PlayerState()
@@ -338,5 +340,136 @@ struct LyricsViewModelLoadTests {
         await vm.load()
         // applyCurrentLanguage with no structuredLyrics → .empty
         #expect(vm.state == .empty)
+    }
+}
+
+private actor RawLyricsTransport: HTTPTransport {
+    enum Mode { case enabled, legacy, denied, hidden, revoked, malformed, malformedFirst, unsupportedCharset }
+    let mode: Mode
+    private(set) var calls: [String] = []
+    init(_ mode: Mode) { self.mode = mode }
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = try #require(request.url)
+        let method = url.deletingPathExtension().lastPathComponent
+        calls.append(method)
+        var payload = ""
+        var binary: String?
+        switch method {
+        case "ping": break
+        case "getOpenSubsonicExtensions":
+            let version = mode == .legacy ? "2" : "1"
+            payload = #","openSubsonicExtensions":[{"name":"rawLyrics","versions":[\#(version)]}]"#
+        case "getRawLyricsList":
+            if mode == .denied || mode == .hidden {
+                let code = mode == .hidden ? 70 : 50
+                return reply(url, #"{"subsonic-response":{"version":"1.16.1","status":"failed","error":{"code":\#(code)}}}"#)
+            }
+            let hint = mode == .unsupportedCharset || mode == .malformedFirst ? #","charset":"x-not-supported""# : ""
+            payload = """
+            ,"rawLyricsList":{"lyricsFiles":[
+            {"lyricsId":"other","format":"ttml","size":5,"priority":10},
+            {"lyricsId":"huge","format":"lrc","size":1048577,"priority":8},
+            {"lyricsId":"b","format":"lrc","label":"Same","size":11,"priority":-1},
+            {"lyricsId":"a","format":"lrc","label":"Same","size":11\(hint)}]}
+            """
+        case "getRawLyricsFile":
+            if mode == .revoked {
+                return reply(url, #"<subsonic-response status="failed"><error code="70"/></subsonic-response>"#, "text/xml")
+            }
+            let first = url.query?.contains("lyricsId=a") == true
+            if mode == .malformed || (mode == .malformedFirst && first) {
+                binary = "broken text"
+            } else {
+                binary = first ? "[00:01.0]AA" : "[00:02.0]BB"
+            }
+        default: throw URLError(.unsupportedURL)
+        }
+        if let binary { return reply(url, binary, "application/octet-stream") }
+        return reply(url, #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonic":true\#(payload)}}"#)
+    }
+
+    private func reply(_ url: URL, _ value: String, _ type: String = "application/json") -> (Data, HTTPURLResponse) {
+        (Data(value.utf8), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
+                                           headerFields: ["Content-Type": type])!)
+    }
+}
+
+@MainActor
+struct RawLyricsViewModelTests {
+    @Test func distinctOpaqueSongIDsReloadThePanel() {
+        let server = UUID()
+        let first = LyricsLoadKey(song: "é", server: server, raw: true)
+        let second = LyricsLoadKey(song: "e\u{301}", server: server, raw: true)
+        #expect(first != second)
+    }
+
+    private func panel(_ mode: RawLyricsTransport.Mode) throws -> (LyricsViewModel, RawLyricsTransport) {
+        let transport = RawLyricsTransport(mode)
+        let config = ServerConfiguration(serverURL: URL(string: "https://example.test")!, username: "test", password: "test")
+        let client = SwiftSonicClient(configuration: config, transport: transport)
+        return (try makeViewModel(lyrics: syncedList(), client: client).0, transport)
+    }
+
+    @Test func unsupportedHintKeepsTheSamePlayableEdition() async throws {
+        let (vm, transport) = try panel(.unsupportedCharset)
+        await vm.load(tryRaw: true)
+        #expect(vm.selectedFile?.lyricsId == "a")
+        #expect(vm.state == .loaded(StructuredLyrics(synced: true, line: [Line(value: "AA", start: 1000)])))
+        #expect(await transport.calls.filter { $0 == "getRawLyricsFile" }.count == 1)
+    }
+
+    @Test func triesNextEditionOnlyAfterLocalDecodingFails() async throws {
+        let (vm, transport) = try panel(.malformedFirst)
+        await vm.load(tryRaw: true)
+        #expect(vm.selectedFile?.lyricsId == "b")
+        #expect(vm.state == .loaded(StructuredLyrics(synced: true, line: [Line(value: "BB", start: 2000)])))
+        #expect(await transport.calls.filter { $0 == "getRawLyricsFile" }.count == 2)
+    }
+
+    @Test func switchesFilesAndPreservesStructuredCache() async throws {
+        let (vm, transport) = try panel(.enabled)
+        await vm.load()
+        #expect(await transport.calls.isEmpty)
+        await vm.load(tryRaw: true)
+        #expect(vm.rawFiles.map(\.lyricsId) == ["a", "b"])
+        #expect(vm.state == .loaded(StructuredLyrics(synced: true, line: [Line(value: "AA", start: 1000)])))
+        vm.update(elapsedMs: 1500)
+        #expect(vm.currentLineIndex == 0)
+        let second = try #require(vm.rawFiles.last)
+        await vm.selectFile(second)
+        #expect(vm.state == .loaded(StructuredLyrics(synced: true, line: [Line(value: "BB", start: 2000)])))
+        #expect(vm.currentLineIndex == nil)
+        await vm.selectFile(nil)
+        #expect(vm.state == .loaded(syncedList().structuredLyrics[0]))
+        #expect(await transport.calls == ["ping", "getOpenSubsonicExtensions", "getRawLyricsList",
+                                          "getRawLyricsFile", "getRawLyricsFile"])
+    }
+
+    @Test func hiddenSongsDoNotExposeCachedLyrics() async throws {
+        for mode in [RawLyricsTransport.Mode.hidden, .revoked] {
+            let (vm, transport) = try panel(mode)
+            await vm.load(tryRaw: true)
+            #expect(vm.state == .error(String(localized: "Lyrics unavailable", bundle: Bundle.main)))
+            #expect(vm.rawFiles.isEmpty)
+            #expect(vm.selectedFile == nil)
+            #expect(await transport.calls.last == (mode == .hidden ? "getRawLyricsList" : "getRawLyricsFile"))
+        }
+    }
+
+    @Test func fallsBackUnlessAccessDenied() async throws {
+        for mode in [RawLyricsTransport.Mode.legacy, .malformed] {
+            let (vm, transport) = try panel(mode)
+            await vm.load(tryRaw: true)
+            #expect(vm.state == .loaded(syncedList().structuredLyrics[0]))
+            if mode == .legacy { #expect(await transport.calls.count == 2) }
+        }
+        let (denied, _) = try panel(.denied)
+        await denied.load(tryRaw: true)
+        guard case .error = denied.state else {
+            Issue.record("A denied request must not return cached lyrics")
+            return
+        }
+        #expect(denied.rawFiles.isEmpty)
     }
 }

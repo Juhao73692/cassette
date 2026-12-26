@@ -25,7 +25,11 @@ final class MockLyricsServerService: ServerServiceProtocol {
     func setAudioMuseConfig(serverId: UUID, urlString: String?, token: String?) async throws {}
     func testConnection() async throws {}
     func testConnection(url: String, username: String, password: String, customHeaders: [String: String]) async throws {}
-    func makeSwiftSonicClient() async throws -> SwiftSonicClient { throw CassetteError.notImplemented }
+    var client: SwiftSonicClient?
+    func makeSwiftSonicClient() async throws -> SwiftSonicClient {
+        guard let client else { throw CassetteError.notImplemented }
+        return client
+    }
     func activeCredentials() async throws -> ServerCredentials { throw CassetteError.notImplemented }
     func loadPersistedState() async {}
 }

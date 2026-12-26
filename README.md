@@ -10,6 +10,16 @@
 
 ---
 
+## Trying RawLyrics v1
+
+Build this branch from source to try the [RawLyrics v1 proposal](https://github.com/Juhao73692/opensubsonic-raw-lyrics/blob/main/SPEC-v1.md). Xcode resolves the [SwiftSonic fork](https://github.com/Juhao73692/SwiftSonic/tree/feat/rawLyrics) at a pinned commit.
+
+1. Connect to a server advertising `rawLyrics` version 1, such as the [Navidrome fork](https://github.com/Juhao73692/navidrome/tree/feat/rawLyrics). With its default lyrics settings, put `Song.lrc` and optionally `Song.alt.lrc` beside `Song.flac`.
+2. Enable **Try requesting original lyrics files** under **Settings → Lyrics** on iOS or **Settings → Playback → Lyrics** on macOS. It is off by default.
+3. Open the player's lyrics panel. **Choose lyrics** switches between editions and server-parsed lyrics for the current track.
+
+Cassette tries nonempty LRC files up to 1 MiB in server priority order. If the extension is unavailable or no edition parses, it uses the usual structured lyrics path. A denied or hidden song stops the lookup.
+
 ## Screenshots
 
 | Home | Album | Player | Playlist | Artist |
@@ -85,7 +95,7 @@ Join the beta: <https://testflight.apple.com/join/pxCpfpxF>
 
 2. **Clone and open**
    ```bash
-   git clone https://github.com/CassetteLab/cassette.git
+   git clone --branch feat/rawLyrics https://github.com/Juhao73692/cassette.git
    cd cassette
    open Cassette.xcodeproj
    ```

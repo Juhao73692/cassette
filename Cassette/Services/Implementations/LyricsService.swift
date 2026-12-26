@@ -21,6 +21,11 @@ actor LyricsService {
         self.modelContainer = modelContainer
     }
 
+    func rawSource(forSongId songId: String) async throws -> RawLyricsSource {
+        let client = try await serverService.makeSwiftSonicClient()
+        return try await RawLyricsSource(client: client, songId: songId)
+    }
+
     // MARK: - Fetch
 
     /// Returns lyrics for a song. Checks cache first; falls back to network on miss.

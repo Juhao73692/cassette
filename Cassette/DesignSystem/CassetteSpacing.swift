@@ -45,6 +45,8 @@ enum CassetteCornerRadius {
 /// Everything here is measured against the window's own width, never against the device idiom:
 /// an iPad in Split View is as narrow as a phone, and must lay out like one.
 enum CassetteLayout {
+    static let lyricsPickerWidth: CGFloat = 400
+    static let lyricsPickerHeight: CGFloat = 320
     /// Below this width a detail screen stacks its cover and metadata; above it, they sit
     /// side by side. Chosen to stay narrow in a half-screen Split View (~507pt) and go wide on a
     /// full iPad.

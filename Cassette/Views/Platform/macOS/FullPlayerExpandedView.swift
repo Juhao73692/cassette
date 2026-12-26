@@ -27,6 +27,7 @@ struct FullPlayerExpandedView: View {
     @State private var selectedPanel: RightPanel = {
         UserDefaults.standard.bool(forKey: "cassette.fullPlayerLastPanel") ? .lyrics : .queue
     }()
+    @AppStorage(RawLyricsSettingsSection.key) private var tryRawLyrics = false
     @State private var lyricsViewModel: LyricsViewModel?
     @State private var isMuted = false
     @State private var volumeBeforeMute: Double = 0.7
@@ -89,7 +90,7 @@ struct FullPlayerExpandedView: View {
             artworkImage = await artworkCache.load(coverArtId: currentTrack?.coverArtId, tier: .hero)
             await refreshFavorite()
         }
-        .task(id: currentTrack?.id) {
+        .task(id: LyricsLoadKey(song: currentTrack?.id, server: container?.serverState.activeServer?.id, raw: tryRawLyrics)) {
             guard let track = currentTrack,
                   let serverId = container?.serverState.activeServer?.id,
                   let lyricsService = container?.lyricsService,
@@ -106,7 +107,7 @@ struct FullPlayerExpandedView: View {
                 playerState: pState
             )
             lyricsViewModel = newVM
-            await newVM.load()
+            await newVM.load(tryRaw: tryRawLyrics)
         }
         .onReceive(NotificationCenter.default.publisher(for: .cassetteFavoriteDidChange)) { _ in
             Task { await refreshFavorite() }
